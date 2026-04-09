@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { registeredFreelanceUsers } from "./schema/registered-freelance-users.ts";
 import { freelanceData } from "./schema/freelance-data.ts";
+import { invoices } from "./schema/invoice.ts";
 
 // console.log("--- DEBUG CONNESSIONE ---");
 // console.log("HOST:", process.env.SUPABASE_HOST);
@@ -24,6 +25,7 @@ export const db = drizzle(
         schema: {
             registeredFreelanceUsers,
             freelanceData,
+            invoices,
         }
     }
 );

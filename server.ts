@@ -1,6 +1,12 @@
-import { WebSocketServer } from "ws";
+import WebSocket, { WebSocketServer } from "ws";
 import { db } from "./db/db.ts";
-import { freelanceData } from "./db/schema/freelance-data.ts";
+import { invoices } from "./db/schema/invoice.ts";
+import { asc, eq } from "drizzle-orm";
+
+
+type AuthedSocket = WebSocket & {
+  userToken: string;
+}
 
 const port = 8080;
 
@@ -8,41 +14,43 @@ const port = 8080;
 const wss = new WebSocketServer({ port });
 console.log(`Server avviato alla porta ${port}`);
 
-wss.on("connection", async (socket) => {
+wss.on("connection", (socket: AuthedSocket) => {
     console.log("🔌 Nuovo client connesso");
 
-    try {
-        const users = await db.select().from(freelanceData);
-        console.log("Utenti trovati:", users);
-        // const result = await db.execute(`select current_database(), inet_server_addr(), inet_server_port();`);
-        // console.log(result);
+    socket.on("message", async (msg) => {
+        const payload = JSON.parse(msg.toString());
+        console.log("Messaggio iniziale: ", msg.toString());
 
-        socket.send("Benvenuto nella mia websocket");
+        // 1️⃣ Autenticazione
+        if (payload.type === "auth") {
+            const token = payload.data;
+            socket.userToken = token;
 
-        if (users.length === 0) {
-            socket.send("Il db non ritorna nulla");
-        } else {
+            // Risposta di conferma
             socket.send(JSON.stringify({
-                type: "users",
-                data: users,
+                type: "auth:ok",
+                token,
             }));
+
+            // 2️⃣ Invio delle fatture filtrate per utente
+            const userInvoices = await db
+                .select()
+                .from(invoices)
+                .where(eq(invoices.invoiceToken, token))
+                .orderBy(asc(invoices.protocolNumb))
+            ;
+
+            console.log("Utenti trovati:", userInvoices);
+
+            socket.send(JSON.stringify({
+                type: "invoices",
+                data: userInvoices,
+            }));
+
+            return;
         }
-
-    } catch (err) {
-        console.error("❌ Errore DB:", err);
-        socket.send("Errore durante la lettura del DB");
-    }
-
-    // quando il client invia un messaggio...
-    socket.on("message", (msg) => {
-        const text = msg.toString();
-        console.log(`Ricevuto il messaggio dal client che dice: ${text}`);
-
-        // Echo al client
-        socket.send(`Echo al client ${text}`);
     });
 
-    //Quando il client si disconnette
     socket.on("close", () => {
         console.log("❌ Client disconnesso");
     });
